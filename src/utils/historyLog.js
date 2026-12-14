@@ -78,7 +78,7 @@ export const RULES = [
     build: (action) => ({
       title: 'JIRA link updated',
       detail: insideParens(action),
-      icon: 'ti-brand-jira',
+      icon: 'ti-link',
       tone: 'text-[#2563eb]',
     }),
   },

@@ -121,7 +121,7 @@ function PersonaSwitcher({ expanded }) {
       <RailTooltip label={label} expanded={expanded}>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label={label} className={ITEM_BASE + ' ' + ITEM_IDLE}>
-            <ItemBody icon="ti-user-switch" label={PERSONAS[current].label} expanded={expanded} />
+            <ItemBody icon="ti-replace-user" label={PERSONAS[current].label} expanded={expanded} />
           </button>
         </DropdownMenuTrigger>
       </RailTooltip>

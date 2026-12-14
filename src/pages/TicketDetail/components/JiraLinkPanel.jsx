@@ -26,7 +26,7 @@ function LinkCard({ link, issue, onRemove }) {
   return (
     <li className="group rounded-[8px] border border-line bg-canvas px-[10px] py-[8px]">
       <div className="flex items-center gap-[6px]">
-        <i className="ti ti-brand-jira text-[13px] text-[#2563eb] shrink-0" />
+        <i className="ti ti-link text-[13px] text-[#2563eb] shrink-0" />
         <Tooltip label={key} className="shrink-0">
           <a
             href={href}
