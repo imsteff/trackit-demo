@@ -1,14 +1,15 @@
 import { useState, useCallback, useEffect } from 'react';
 import TicketRow from './TicketRow';
+import { SkeletonGridRows } from '../common/Skeletons';
 
 const DEFAULTS_IT   = [105, 130, 220, 155, 120, 132, 138, 68];
-const DEFAULTS_ITPD = [110, 220, 88,  160, 120, 140, 92];
+const DEFAULTS_PROJ = [110, 220, 88,  160, 120, 140, 92];
 const MIN_COL_W = 50;
 
 const FLEX_IDX_IT   = 2;
-const FLEX_IDX_ITPD = 1;
+const FLEX_IDX_PROJ = 1;
 
-const HEADERS_ITPD = [
+const HEADERS_PROJ = [
   { label: 'Ticket #',      key: 'ticket'   },
   { label: 'Subject'                         },
   { label: 'Priority'                        },
@@ -54,21 +55,21 @@ function Pagination({ page, total, limit, onPageChange, onLimitChange }) {
   const pageRange = buildPageRange(page, totalPages);
 
   return (
-    <div className="flex items-center justify-between px-4 py-[10px] border-t border-[#f1f5f9] bg-[#fafbfc] flex-wrap gap-2">
+    <div className="flex items-center justify-between px-4 py-[10px] border-t border-line-soft bg-canvas flex-wrap gap-2">
       <div className="flex items-center gap-3">
-        <span className="text-[12px] text-[#94a3b8]">
-          Showing <b className="text-[#475569]">{start}–{end}</b> of <b className="text-[#475569]">{total}</b> tickets
+        <span className="text-[12px] text-faint">
+          Showing <b className="text-subtle">{start}–{end}</b> of <b className="text-subtle">{total}</b> tickets
         </span>
         <div className="flex items-center gap-[6px]">
-          <span className="text-[11px] text-[#94a3b8]">Show</span>
+          <span className="text-[11px] text-faint">Show</span>
           <select
             value={limit}
             onChange={(e) => { onLimitChange(parseInt(e.target.value)); }}
-            className="bg-white border border-[#e2e8f0] rounded-[6px] px-[8px] py-[3px] text-[12px] text-[#334155] outline-none focus:border-brand cursor-pointer"
+            className="bg-surface border border-line rounded-[6px] px-[8px] py-[3px] text-[12px] text-ink-soft outline-none focus:border-brand cursor-pointer"
           >
             {LIMIT_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
-          <span className="text-[11px] text-[#94a3b8]">per page</span>
+          <span className="text-[11px] text-faint">per page</span>
         </div>
       </div>
 
@@ -77,13 +78,13 @@ function Pagination({ page, total, limit, onPageChange, onLimitChange }) {
           <button
             onClick={() => onPageChange(page - 1)}
             disabled={page === 1}
-            className="w-7 h-7 rounded-[6px] bg-white border border-[#e2e8f0] text-[#64748b] text-[12px] flex items-center justify-center hover:border-[#cbd5e1] hover:text-[#1e293b] disabled:opacity-40"
+            className="w-7 h-7 rounded-[6px] bg-surface border border-line text-subtle text-[12px] flex items-center justify-center hover:border-faint hover:text-ink-soft disabled:opacity-40"
           >
             <i className="ti ti-chevron-left text-[13px]" />
           </button>
           {pageRange.map((p, i) =>
             p === '…' ? (
-              <span key={`e${i}`} className="w-7 h-7 flex items-center justify-center text-[12px] text-[#94a3b8]">…</span>
+              <span key={`e${i}`} className="w-7 h-7 flex items-center justify-center text-[12px] text-faint">…</span>
             ) : (
               <button
                 key={p}
@@ -91,7 +92,7 @@ function Pagination({ page, total, limit, onPageChange, onLimitChange }) {
                 className={`w-7 h-7 rounded-[6px] border text-[12px] flex items-center justify-center font-medium transition-colors ` +
                   (p === page
                     ? 'bg-brand border-brand text-white font-bold'
-                    : 'bg-white border-[#e2e8f0] text-[#64748b] hover:border-[#cbd5e1] hover:text-[#1e293b]')}
+                    : 'bg-surface border-line text-subtle hover:border-faint hover:text-ink-soft')}
               >
                 {p}
               </button>
@@ -100,7 +101,7 @@ function Pagination({ page, total, limit, onPageChange, onLimitChange }) {
           <button
             onClick={() => onPageChange(page + 1)}
             disabled={page === totalPages}
-            className="w-7 h-7 rounded-[6px] bg-white border border-[#e2e8f0] text-[#64748b] text-[12px] flex items-center justify-center hover:border-[#cbd5e1] hover:text-[#1e293b] disabled:opacity-40"
+            className="w-7 h-7 rounded-[6px] bg-surface border border-line text-subtle text-[12px] flex items-center justify-center hover:border-faint hover:text-ink-soft disabled:opacity-40"
           >
             <i className="ti ti-chevron-right text-[13px]" />
           </button>
@@ -111,13 +112,13 @@ function Pagination({ page, total, limit, onPageChange, onLimitChange }) {
 }
 
 export default function TicketTable({ tickets, total, page, limit, onPageChange, onLimitChange, loading, onUpdated, isIT, sortBy, sortDir, onSort }) {
-  const HEADERS  = isIT ? HEADERS_IT   : HEADERS_ITPD;
-  const DEFAULTS = isIT ? DEFAULTS_IT  : DEFAULTS_ITPD;
-  const FLEX_IDX = isIT ? FLEX_IDX_IT  : FLEX_IDX_ITPD;
+  const HEADERS  = isIT ? HEADERS_IT   : HEADERS_PROJ;
+  const DEFAULTS = isIT ? DEFAULTS_IT  : DEFAULTS_PROJ;
+  const FLEX_IDX = isIT ? FLEX_IDX_IT  : FLEX_IDX_PROJ;
 
   const [widths, setWidths] = useState(DEFAULTS);
 
-  useEffect(() => { setWidths(isIT ? DEFAULTS_IT : DEFAULTS_ITPD); }, [isIT]);
+  useEffect(() => { setWidths(isIT ? DEFAULTS_IT : DEFAULTS_PROJ); }, [isIT]);
 
   const gridTemplate = widths.map((w, i) =>
     i === FLEX_IDX ? `minmax(${w}px, 1fr)` : `${w}px`
@@ -160,19 +161,19 @@ export default function TicketTable({ tickets, total, page, limit, onPageChange,
 
   return (
     <div
-      className="bg-white border border-[#e8ecf1] rounded-[10px] overflow-x-auto scrollbar-slim"
+      className="bg-surface border border-line rounded-[10px] overflow-auto max-h-[calc(100vh-200px)] scrollbar-app"
       style={{ '--col-template': gridTemplate }}
     >
       <div style={{ minWidth }}>
-        {/* Header */}
+
         <div
-          className="bg-[#f8fafc] border-b border-[#e8ecf1] px-4 py-[10px] gap-x-3"
+          className="bg-canvas border-b border-line px-4 py-[10px] gap-x-3 sticky top-0 z-20"
           style={{ display: 'grid', gridTemplateColumns: gridTemplate }}
         >
           {HEADERS.map((h, i) => (
             <div
               key={h.label}
-              className={`relative text-[11px] font-semibold text-[#94a3b8] uppercase tracking-[0.6px] flex items-center gap-1 overflow-hidden ${h.key ? 'cursor-pointer select-none hover:text-[#475569] transition-colors' : ''}`}
+              className={`relative text-[11px] font-semibold text-faint uppercase tracking-[0.6px] flex items-center gap-1 overflow-hidden ${h.key ? 'cursor-pointer select-none hover:text-subtle transition-colors' : ''}`}
               onClick={() => handleSort(h.key)}
             >
               <span className="truncate">{h.label}</span>
@@ -182,7 +183,7 @@ export default function TicketTable({ tickets, total, page, limit, onPageChange,
                     ? sortDir === 'asc'
                       ? 'ti ti-arrow-up text-brand'
                       : 'ti ti-arrow-down text-brand'
-                    : 'ti ti-selector text-[#cbd5e1]'
+                    : 'ti ti-selector text-faint'
                 }`} />
               )}
               {i < HEADERS.length - 1 && (
@@ -191,7 +192,7 @@ export default function TicketTable({ tickets, total, page, limit, onPageChange,
                   onClick={(e) => e.stopPropagation()}
                   className="absolute right-0 top-0 h-full w-[6px] cursor-col-resize z-10 group"
                 >
-                  <div className="absolute right-[2px] top-[20%] bottom-[20%] w-[2px] rounded-full bg-[#e2e8f0] group-hover:bg-brand transition-colors" />
+                  <div className="absolute right-[2px] top-[20%] bottom-[20%] w-[2px] rounded-full bg-line group-hover:bg-brand transition-colors" />
                 </div>
               )}
             </div>
@@ -199,14 +200,16 @@ export default function TicketTable({ tickets, total, page, limit, onPageChange,
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-[13px] text-[#94a3b8]">Loading tickets...</div>
+          <SkeletonGridRows rows={12} cols={HEADERS.length} template={gridTemplate} />
         ) : tickets.length === 0 ? (
-          <div className="py-16 text-center text-[13px] text-[#94a3b8]">No tickets found.</div>
+          <div className="py-16 text-center text-[13px] text-faint">No tickets found.</div>
         ) : (
           tickets.map(t => <TicketRow key={t.ticket_id} ticket={t} isIT={isIT} onUpdated={onUpdated} />)
         )}
 
-        <Pagination page={page} total={total} limit={limit} onPageChange={onPageChange} onLimitChange={onLimitChange} />
+        <div className="sticky bottom-0 z-20">
+          <Pagination page={page} total={total} limit={limit} onPageChange={onPageChange} onLimitChange={onLimitChange} />
+        </div>
       </div>
     </div>
   );

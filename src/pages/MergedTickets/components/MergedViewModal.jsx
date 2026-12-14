@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { Dialog, DialogContent, DialogTitle } from '../../../components/ui/dialog';
 import ticketService from '../../../services/ticketService';
-import { decodeHtmlEntities } from '../../../utils/htmlUtils';
+import { decodeHtmlEntities, getPlainSubject } from '../../../utils/htmlUtils';
+import { SkeletonText } from '../../../components/common/Skeletons';
 
 export default function MergedViewModal({ ticketId, onClose }) {
   const [ticket, setTicket] = useState(null);
@@ -19,26 +20,19 @@ export default function MergedViewModal({ ticketId, onClose }) {
       .finally(() => setLoading(false));
   }, [ticketId]);
 
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  if (!ticketId) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 bg-[rgba(15,23,42,0.5)] flex items-center justify-center z-50"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="bg-white rounded-[10px] w-[min(780px,95vw)] max-h-[88vh] overflow-hidden flex flex-col shadow-[0_20px_60px_rgba(0,0,0,0.18)]">
+  return (
+    <Dialog open={!!ticketId} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        hideClose
+        className="bg-white rounded-[10px] w-[min(780px,95vw)] max-h-[88vh] overflow-hidden flex flex-col shadow-[0_20px_60px_rgba(0,0,0,0.18)]"
+      >
         <div className="bg-brand px-5 py-[14px] flex items-center justify-between shrink-0">
-          <div className="text-[14px] font-bold text-white tracking-[-0.1px]">
+          <DialogTitle className="text-[14px] font-bold text-white tracking-[-0.1px]">
             Portal Ticket #: {ticketId}
-          </div>
+          </DialogTitle>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="w-7 h-7 rounded-[6px] bg-[rgba(255,255,255,0.2)] border-none text-white flex items-center justify-center hover:bg-[rgba(255,255,255,0.35)] transition-colors cursor-pointer"
           >
             <i className="ti ti-x text-[14px]" />
@@ -46,23 +40,21 @@ export default function MergedViewModal({ ticketId, onClose }) {
         </div>
 
         <div className="grid flex-1 overflow-hidden" style={{ gridTemplateColumns: '1fr 260px' }}>
-          <div className="border-r border-[#e8ecf1] overflow-y-auto">
-            {loading && (
-              <div className="py-16 text-center text-[13px] text-[#94a3b8]">Loading...</div>
-            )}
+          <div className="border-r border-line scrollbar-app overflow-y-auto">
+            {loading && <SkeletonText lines={8} className="p-5" />}
             {!loading && ticket && (
               ticket.details
                 ? <div className="text-[12px] leading-relaxed overflow-x-auto" dangerouslySetInnerHTML={{ __html: decodeHtmlEntities(ticket.details) }} />
-                : <div className="py-16 text-center text-[13px] text-[#94a3b8]">No details available.</div>
+                : <div className="py-16 text-center text-[13px] text-faint">No details available.</div>
             )}
             {!loading && !ticket && (
-              <div className="py-16 text-center text-[13px] text-[#94a3b8]">Ticket not found.</div>
+              <div className="py-16 text-center text-[13px] text-faint">Ticket not found.</div>
             )}
           </div>
 
           <div className="p-5 flex flex-col gap-[10px]">
-            <div className="text-[12px] font-bold text-[#475569]">Parent Ticket:</div>
-            <div className="h-px bg-[#e8ecf1]" />
+            <div className="text-[12px] font-bold text-subtle">Parent Ticket:</div>
+            <div className="h-px bg-line" />
             {!loading && ticket?.merged_to ? (
               <>
                 <button
@@ -72,15 +64,17 @@ export default function MergedViewModal({ ticketId, onClose }) {
                   <i className="ti ti-link text-[13px]" />
                   {ticket.merged_to}
                 </button>
-                <div className="text-[11px] text-[#94a3b8] leading-[1.5]">Click to open the parent ticket.</div>
+                {ticket.merged_to_subject && (
+                  <div className="text-[12px] text-subtle leading-snug">{getPlainSubject(ticket.merged_to_subject)}</div>
+                )}
+                <div className="text-[11px] text-faint leading-[1.5]">Click to open the parent ticket.</div>
               </>
             ) : (
-              !loading && <div className="text-[12px] text-[#94a3b8]">No parent ticket linked.</div>
+              !loading && <div className="text-[12px] text-faint">No parent ticket linked.</div>
             )}
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   );
 }

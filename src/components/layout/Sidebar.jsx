@@ -1,5 +1,10 @@
-import { NavLink } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { usePersistentState } from '../../hooks/usePersistentState';
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../ui/tooltip';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel } from '../ui/dropdown-menu';
 import { PERSONAS, getPersonaId, setPersona } from '../../mockData/demoAuth';
 
 const NAV_MAIN = [
@@ -8,84 +13,214 @@ const NAV_MAIN = [
   { to: '/reports', icon: 'ti-chart-bar', label: 'Reports' },
 ];
 
-function NavItem({ to, icon, label }) {
+const NAV_ADMIN = [
+  { to: '/device-replacement', icon: 'ti-device-laptop', label: 'Device Replacement' },
+  { to: '/cms', icon: 'ti-adjustments', label: 'CMS' },
+];
+
+const RAIL_W = 60;
+const PANEL_W = 216;
+
+const ITEM_BASE =
+  'group relative flex items-center w-full h-[42px] rounded-[10px] overflow-hidden outline-none text-left ' +
+  'transition-[background-color,color] duration-200 ease-out ' +
+  'focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-nav-surface';
+
+const ITEM_IDLE = 'text-nav-icon hover:text-nav-icon-on hover:bg-white/[0.06] active:bg-white/[0.10]';
+
+function RailTooltip({ label, expanded, children }) {
+  if (expanded) return children;
   return (
-    <NavLink
-      to={to}
-      className={({ isActive }) =>
-        'flex items-center gap-[9px] px-[10px] py-2 rounded-[7px] text-[13px] font-medium mb-[1px] transition-all duration-[120ms] no-underline ' +
-        (isActive ? 'bg-[#eff6ff] text-brand' : 'text-[#64748b] hover:bg-[#f4f6f9] hover:text-[#1e293b]')
-      }
-    >
-      <i className={`ti ${icon} text-[16px] w-[18px] text-center`} />
-      {label}
-    </NavLink>
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={10}>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ItemBody({ icon, label, expanded, active = false }) {
+  return (
+    <>
+      <span className="w-[42px] h-[42px] shrink-0 flex items-center justify-center">
+        <i
+          className={`ti ${icon} text-[22px] transition-transform duration-200 ease-out ` +
+            (active ? 'scale-105' : 'group-hover:scale-110 group-active:scale-95')}
+        />
+      </span>
+      <span
+        aria-hidden={!expanded}
+        className={
+          'min-w-0 flex-1 truncate pr-[10px] text-[12.5px] transition-opacity duration-200 ease-out ' +
+          (active ? 'font-semibold ' : 'font-medium ') +
+          (expanded ? 'opacity-100 delay-100' : 'opacity-0')
+        }
+      >
+        {label}
+      </span>
+    </>
+  );
+}
+
+function RailItem({ to, icon, label, expanded, itemRef }) {
+  const { pathname } = useLocation();
+  const active = pathname.startsWith(to);
+  return (
+    <RailTooltip label={label} expanded={expanded}>
+      <NavLink
+        to={to}
+        ref={itemRef}
+        aria-label={label}
+        className={ITEM_BASE + ' ' + (active ? 'text-brand' : ITEM_IDLE)}
+      >
+        <ItemBody icon={icon} label={label} expanded={expanded} active={active} />
+      </NavLink>
+    </RailTooltip>
+  );
+}
+
+function ThemeToggle({ expanded }) {
+  const { theme, toggleTheme } = useTheme();
+  const dark = theme === 'dark';
+  const label = dark ? 'Light mode' : 'Dark mode';
+  return (
+    <RailTooltip label={label} expanded={expanded}>
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={label}
+        className={ITEM_BASE + ' ' + ITEM_IDLE}
+      >
+        <ItemBody icon="ti-circle-half-2" label={label} expanded={expanded} />
+      </button>
+    </RailTooltip>
+  );
+}
+
+function ExpandToggle({ expanded, onToggle }) {
+  const label = expanded ? 'Collapse menu' : 'Expand menu';
+  return (
+    <RailTooltip label={label} expanded={expanded}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={label}
+        aria-expanded={expanded}
+        className={ITEM_BASE + ' ' + ITEM_IDLE}
+      >
+        <ItemBody icon={expanded ? 'ti-chevron-left' : 'ti-chevron-right'} label={label} expanded={expanded} />
+      </button>
+    </RailTooltip>
+  );
+}
+
+function PersonaSwitcher({ expanded }) {
+  const current = getPersonaId();
+  const label = `Demo view: ${PERSONAS[current].label}`;
+  return (
+    <DropdownMenu>
+      <RailTooltip label={label} expanded={expanded}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={label} className={ITEM_BASE + ' ' + ITEM_IDLE}>
+            <ItemBody icon="ti-user-switch" label={PERSONAS[current].label} expanded={expanded} />
+          </button>
+        </DropdownMenuTrigger>
+      </RailTooltip>
+      <DropdownMenuContent side="right" align="end" sideOffset={10} className="min-w-[230px]">
+        <DropdownMenuLabel>Demo view</DropdownMenuLabel>
+        {Object.values(PERSONAS).map((p) => {
+          const active = p.id === current;
+          return (
+            <DropdownMenuItem key={p.id} onSelect={() => { if (!active) setPersona(p.id); }}>
+              <i className={`ti ${active ? 'ti-circle-check text-brand' : 'ti-user'} text-[15px] mr-2`} />
+              <span className="flex flex-col">
+                <span className={active ? 'font-semibold' : ''}>{p.label}</span>
+                <span className="text-[11px] text-subtle">{p.name}</span>
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 export default function Sidebar() {
-  const { user } = useAuth();
+  const { isAdmin, isIT } = useAuth();
+  const { pathname } = useLocation();
+  const [expanded, setExpanded] = usePersistentState('trackit.navExpanded', false);
+  const showAdmin = isIT && isAdmin;
 
-  const name = user?.name || user?.uname || 'User';
-  const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
-  const firstName = name.split(' ')[0];
-  const role = user?.role || 'Staff';
-  const personaId = getPersonaId();
+  const items = [...NAV_MAIN, ...(showAdmin ? NAV_ADMIN : [])];
+
+  const listRef = useRef(null);
+  const refs = useRef({});
+  const [rail, setRail] = useState({ y: 0, h: 0, show: false });
+
+  useLayoutEffect(() => {
+    const active = items.find((i) => pathname.startsWith(i.to));
+    const el = active && refs.current[active.to];
+    const list = listRef.current;
+    if (!el || !list) {
+      setRail((r) => ({ ...r, show: false }));
+      return;
+    }
+    const y = el.offsetTop;
+    const h = el.offsetHeight;
+    setRail({ y, h, show: true });
+  }, [pathname, showAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <aside className="w-[220px] min-w-[220px] bg-white border-r border-[#e8ecf1] flex flex-col">
-      <div className="px-4 pt-[18px] pb-[14px] border-b border-[#f0f2f5]">
-        <div className="flex items-center gap-[10px]">
-          <div className="w-8 h-8 rounded-[8px] bg-brand text-white flex items-center justify-center text-[13px] font-bold shrink-0">
-            TI
-          </div>
-          <div>
-            <div className="text-[13px] font-bold text-[#0f172a]">TrackIT</div>
-            <div className="text-[10px] text-[#94a3b8] uppercase tracking-[0.5px]">Technical Issue Reports</div>
-          </div>
-        </div>
-      </div>
+    <TooltipProvider delayDuration={150} skipDelayDuration={400}>
+      <aside
+        aria-label="Main navigation"
+        className="relative shrink-0 bg-nav-surface flex flex-col pt-[28px] pb-3 gap-[6px]
+                   transition-[width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
+        style={{ width: expanded ? PANEL_W : RAIL_W }}
+      >
+        <div ref={listRef} className="relative flex flex-col gap-[6px] w-full px-[9px]">
 
-      <div className="px-[10px] pt-[14px] pb-[6px]">
-        <div className="text-[10px] text-[#94a3b8] font-semibold uppercase tracking-[0.7px] px-2 mb-1">Main</div>
-        {NAV_MAIN.map(item => <NavItem key={item.to} {...item} />)}
-      </div>
+          <span
+            aria-hidden
+            className="absolute left-0 w-[3px] rounded-r-full bg-brand
+                       transition-[transform,opacity] duration-300 ease-[cubic-bezier(.22,1,.36,1)]
+                       motion-reduce:transition-none"
+            style={{
+              height: rail.h ? `${rail.h}px` : 0,
+              transform: `translateY(${rail.y}px) scaleY(${rail.show ? 0.55 : 0})`,
+              transformOrigin: 'center',
+              opacity: rail.show ? 1 : 0,
+            }}
+          />
 
-      {/* Demo persona switcher — swaps department/role view without login */}
-      <div className="px-[10px] pt-[14px] pb-[6px] mt-2">
-        <div className="text-[10px] text-[#94a3b8] font-semibold uppercase tracking-[0.7px] px-2 mb-1">Demo View</div>
-        <div className="flex flex-col gap-[3px]">
-          {Object.values(PERSONAS).map(p => {
-            const active = p.id === personaId;
-            return (
-              <button
-                key={p.id}
-                onClick={() => { if (!active) setPersona(p.id); }}
-                className={
-                  'text-left px-[10px] py-[6px] rounded-[7px] text-[12px] font-medium transition-all ' +
-                  (active ? 'bg-[#eff6ff] text-brand' : 'text-[#64748b] hover:bg-[#f4f6f9] hover:text-[#1e293b]')
-                }
-              >
-                <i className={`ti ti-user-check text-[13px] mr-[7px] ${active ? 'text-brand' : 'text-[#94a3b8]'}`} />
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          {NAV_MAIN.map((item) => (
+            <RailItem
+              key={item.to}
+              {...item}
+              expanded={expanded}
+              itemRef={(el) => { refs.current[item.to] = el; }}
+            />
+          ))}
 
-      <div className="mt-auto px-[10px] py-3 border-t border-[#f0f2f5]">
-        <div className="flex items-center gap-[9px] px-[10px] py-2">
-          <div className="w-7 h-7 rounded-full bg-[#eff6ff] flex items-center justify-center text-[10px] font-bold text-brand border-[1.5px] border-[#bfdbfe] shrink-0">
-            {initials}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[12px] font-semibold text-[#0f172a] truncate">{firstName}</div>
-            <div className="text-[10px] text-[#94a3b8] truncate capitalize">{role}</div>
-          </div>
+          {showAdmin && NAV_ADMIN.map((item) => (
+            <RailItem
+              key={item.to}
+              {...item}
+              expanded={expanded}
+              itemRef={(el) => { refs.current[item.to] = el; }}
+            />
+          ))}
         </div>
-        <div className="text-[10px] text-[#94a3b8] text-center pt-1">Demo build with sample data.</div>
-      </div>
-    </aside>
+
+        <div className="mt-auto flex flex-col gap-[6px] w-full px-[9px]">
+          {isAdmin && !isIT && (
+            <RailItem to="/settings" icon="ti-settings" label="Settings" expanded={expanded} itemRef={() => {}} />
+          )}
+          <PersonaSwitcher expanded={expanded} />
+          <ThemeToggle expanded={expanded} />
+          <div aria-hidden className="h-px bg-nav-line mx-[6px] my-[2px]" />
+          <ExpandToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
+        </div>
+      </aside>
+    </TooltipProvider>
   );
 }

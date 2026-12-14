@@ -1,11 +1,13 @@
-// Demo auth service. No backend, no SSO — returns the local demo user.
-import { getDemoUser } from '../mockData/demoAuth';
+import api from './api';
 
-const validate = async () => {
-  const user = getDemoUser();
-  return { user, access_token: user.access_token };
+const validate = async (accessToken) => {
+  const res = await api.post('/auth/validate', { access_token: accessToken });
+  return res.data.data;
 };
 
-const me = async () => getDemoUser();
+const me = async () => {
+  const res = await api.get('/auth/me');
+  return res.data.data;
+};
 
 export default { validate, me };

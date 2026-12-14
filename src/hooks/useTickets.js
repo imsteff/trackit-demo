@@ -29,23 +29,37 @@ export const useTicket = (ticketId) => {
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [errorStatus, setErrorStatus] = useState(null);
 
-  const fetchTicket = async () => {
+  const fetchTicket = async ({ silent = false } = {}) => {
     if (!ticketId) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await ticketService.getTicket(ticketId);
       setTicket(data);
+      setError(null);
+      setErrorStatus(null);
     } catch (err) {
-      setError(err.message);
+      const status = err.response?.status ?? null;
+      if (!silent || status === 403 || status === 404) {
+        setError(err.response?.data?.message || err.message);
+        setErrorStatus(status);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => { fetchTicket(); }, [ticketId]);
 
-  return { ticket, loading, error, refetch: fetchTicket };
+  return {
+    ticket,
+    loading,
+    error,
+    errorStatus,
+    refetch: fetchTicket,
+    refresh: () => fetchTicket({ silent: true }),
+  };
 };
 
 export const useMergedTickets = (params = {}) => {
@@ -75,12 +89,13 @@ export const useCounts = () => {
   const [counts, setCounts] = useState({ open: 0, in_progress: 0, cancelled: 0, resolved: 0 });
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchCounts = () =>
     ticketService.getCounts()
       .then(setCounts)
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
 
-  return { counts, loading };
+  useEffect(() => { fetchCounts(); }, []);
+
+  return { counts, loading, refetch: fetchCounts };
 };

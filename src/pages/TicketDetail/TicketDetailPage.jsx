@@ -1,98 +1,151 @@
-import { useState, useRef, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useTicket } from '../../hooks/useTickets';
+import { useNotes } from '../../hooks/useNotes';
 import { useAuth } from '../../context/AuthContext';
 import TicketTopbar from './components/TicketTopbar';
 import TicketTabs from './components/TicketTabs';
-import ItCard from './components/ItCard';
-import ItpdCard from './components/ItpdCard';
-import MergeJiraPanel from './components/MergeJiraPanel';
-import NotesPanel from './components/NotesPanel';
+import ItSupportCard from './components/ItSupportCard';
+import HelpdeskCard from './components/HelpdeskCard';
+import EditDetailsSheet from './components/EditDetailsSheet';
+import Composer from './components/Composer';
 import ChatThread from './components/ChatThread';
-import EmailReplyPanel from './components/EmailReplyPanel';
+import NotesDrawer from './components/NotesDrawer';
+import MetaRail from './components/MetaRail';
+import TicketUnavailable from './components/TicketUnavailable';
+import ScrollArea from '../../components/common/ScrollArea';
+import { SkeletonTicketDetail } from '../../components/common/Skeletons';
+import emailService from '../../services/emailService';
 
-export default function TicketDetailPage() {
-  const { ticketId } = useParams();
-  const { user } = useAuth();
-  const { ticket, loading, error, refetch } = useTicket(ticketId);
+const THREAD_AUTO_REFRESH_MS = 10000;
+
+export default function TicketDetailPage({ ticketId: ticketIdProp, embedded = false, onTicketChanged }) {
+  const routeParams = useParams();
+  const ticketId = ticketIdProp ?? routeParams.ticketId;
+  const { user, isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const { ticket, loading, error, errorStatus, refetch, refresh } = useTicket(ticketId);
+
+  const handleUpdated = async () => {
+    await refetch();
+    onTicketChanged?.();
+  };
+
+  const backToQueue = () => {
+    onTicketChanged?.();
+    navigate('/tickets');
+  };
+  const { notes, reload: reloadNotes } = useNotes(ticketId);
   const [activeTab, setActiveTab] = useState('details');
+  const [refreshingThread, setRefreshingThread] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
-  // Measure IT card height so Merge/JIRA and Notes panels match it exactly
-  const itCardRef = useRef(null);
-  const [sideColHeight, setSideColHeight] = useState(null);
+  const handleRefreshThread = async () => {
+    setRefreshingThread(true);
+    try {
+      await emailService.refreshThread(ticketId, true);
+
+      await refresh();
+    } catch (err) {
+      console.error('[refreshThread]', err);
+    } finally {
+      setRefreshingThread(false);
+    }
+  };
+
+  const autoRef = useRef({ inFlight: false });
+  const latest = useRef({ ticketId, refresh, refreshingThread });
+  latest.current = { ticketId, refresh, refreshingThread };
 
   useEffect(() => {
-    const el = itCardRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setSideColHeight(entry.contentRect.height);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ticket]);
-
-  const isAdmin = user?.role?.toLowerCase() === 'admin';
+    if (!ticketId) return undefined;
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || document.hidden || autoRef.current.inFlight || latest.current.refreshingThread) return;
+      autoRef.current.inFlight = true;
+      try {
+        await emailService.refreshThread(latest.current.ticketId);
+        if (!cancelled) await latest.current.refresh();
+      } catch {
+        // silent: background sync, surface nothing to the agent
+      } finally {
+        autoRef.current.inFlight = false;
+      }
+    };
+    tick();
+    const id = setInterval(tick, THREAD_AUTO_REFRESH_MS);
+    const onVisible = () => { if (!document.hidden) tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [ticketId]);
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-[13px] text-[#94a3b8]">
-        Loading ticket...
-      </div>
-    );
+    return <SkeletonTicketDetail />;
   }
 
   if (error || !ticket) {
     return (
-      <div className="flex-1 flex items-center justify-center text-[13px] text-[#94a3b8]">
-        {error || 'Ticket not found.'}
-      </div>
+      <TicketUnavailable
+        ticketId={ticketId}
+        status={error ? errorStatus : 404}
+        message={error || 'Ticket not found.'}
+        onBack={backToQueue}
+        onEnter={onTicketChanged}
+      />
     );
   }
 
-  const isIT = ticket.itpd_status === 0;
+  const isIT = ticket.dept_status === 0;
   const priority = (ticket.helpdesk?.priority || 'P3').replace(/[\[\]]/g, '');
   const chats = ticket.chats || [];
-  const sideStyle = sideColHeight ? { height: sideColHeight } : {};
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <TicketTopbar
-        ticket={ticket}
-        isAdmin={isAdmin}
-        user={user}
-        priority={priority}
-        onUpdated={refetch}
-      />
-      <TicketTabs activeTab={activeTab} onChange={setActiveTab} />
+    <div key={ticket.ticket_no} className="flex h-full overflow-hidden animate-detail-in motion-reduce:animate-none">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <TicketTopbar
+          ticket={ticket}
+          priority={priority}
+          embedded={embedded}
+          rightSlot={
+            <NotesDrawer
+              notes={notes}
+              currentUser={user?.name}
+              ticketId={ticket.ticket_no}
+              onUpdated={reloadNotes}
+            />
+          }
+        />
+        <TicketTabs activeTab={activeTab} onChange={setActiveTab} />
 
-      {activeTab === 'details' ? (
-        <div className="flex-1 overflow-hidden flex flex-col gap-[14px] p-[16px_24px]">
-          {/* Top panel — col 1 drives height, cols 2+3 sync to it */}
-          <div className="grid gap-[12px] items-start shrink-0" style={{ gridTemplateColumns: '1fr 1fr 320px' }}>
-            <div ref={itCardRef}>
-              {isIT ? <ItCard ticket={ticket} /> : <ItpdCard ticket={ticket} />}
-            </div>
-            <div style={sideStyle}>
-              <MergeJiraPanel ticket={ticket} isAdmin={isAdmin} onUpdated={refetch} />
-            </div>
-            <div style={sideStyle}>
-              <NotesPanel ticket={ticket} isAdmin={isAdmin} currentUser={user?.name} onUpdated={refetch} />
-            </div>
+        {activeTab === 'details' ? (
+          <div className="flex-1 min-h-0 flex p-[16px_24px] overflow-hidden">
+            <ScrollArea className="flex-1 min-w-0">
+              <div className="flex flex-col gap-[14px] pb-[8px]">
+                {isIT
+                  ? <ItSupportCard ticket={ticket} isAdmin={isAdmin} onEdit={() => setEditOpen(true)} />
+                  : <HelpdeskCard ticket={ticket} isAdmin={isAdmin} onEdit={() => setEditOpen(true)} />}
+                <Composer ticket={ticket} onNoteAdded={reloadNotes} onReplySent={handleUpdated} />
+                <ChatThread
+                  chats={chats}
+                  currentUser={user}
+                  onRefresh={handleRefreshThread}
+                  refreshing={refreshingThread}
+                />
+              </div>
+            </ScrollArea>
           </div>
+        ) : (
+          <div className="flex-1 flex items-center justify-center text-[13px] text-faint">— in dev</div>
+        )}
+      </div>
 
-          {/* Bottom panel — fills remaining height, panels scroll internally */}
-          <div className="flex-1 min-h-0 pb-[16px]">
-            <div className="grid gap-[12px] h-full" style={{ gridTemplateColumns: '1fr 320px' }}>
-              <ChatThread chats={chats} currentUser={user} />
-              <EmailReplyPanel ticket={ticket} />
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 flex items-center justify-center text-[13px] text-[#94a3b8]">
-          — in dev
-        </div>
-      )}
+      <MetaRail ticket={ticket} user={user} priority={priority} onUpdated={handleUpdated} onTransferred={backToQueue} />
+
+      <EditDetailsSheet open={editOpen} onOpenChange={setEditOpen} ticket={ticket} onSaved={handleUpdated} />
     </div>
   );
 }

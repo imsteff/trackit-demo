@@ -6,6 +6,34 @@
 
 @layer base {
   :root {
+    color-scheme: light;
+    --c-brand: 250 154 33;
+    --c-brand-hover: 232 137 26;
+    --c-brand-shell: 240 137 15;
+    --c-brand-rail: 224 125 10;
+    --c-brand-tint: 255 245 230;
+    --c-brand-line: 253 217 160;
+
+    --c-nav-surface: 52 52 52;
+    --c-nav-line: 72 72 72;
+    --c-nav-hover: 64 64 64;
+    --c-nav-pressed: 76 76 76;
+    --c-nav-active: 84 64 44;
+    --c-nav-icon: 184 184 184;
+    --c-nav-icon-on: 255 255 255;
+
+    --c-danger: 255 122 127;
+    --c-danger-ink: 239 68 68;
+
+    --c-canvas: 244 246 249;
+    --c-surface: 255 255 255;
+    --c-line: 230 234 240;
+    --c-line-soft: 240 242 245;
+    --c-ink: 15 23 42;
+    --c-ink-soft: 30 41 59;
+    --c-subtle: 100 116 139;
+    --c-faint: 148 163 184;
+
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%;
@@ -27,6 +55,47 @@
     --ring: 37 95% 55%;
     --radius: 0.5rem;
   }
+
+  .dark {
+    color-scheme: dark;
+    --c-canvas: 13 17 23;
+    --c-surface: 22 27 34;
+    --c-line: 42 48 58;
+    --c-line-soft: 30 35 43;
+    --c-ink: 230 233 239;
+    --c-ink-soft: 200 206 216;
+    --c-subtle: 150 160 175;
+    --c-faint: 110 120 133;
+    --c-brand-tint: 58 42 18;
+    --c-brand-line: 92 66 30;
+    --c-danger-ink: 248 113 113;
+
+    --c-nav-surface: 28 34 44;
+    --c-nav-line: 49 58 71;
+    --c-nav-hover: 38 46 58;
+    --c-nav-pressed: 47 57 71;
+    --c-nav-icon: 154 164 178;
+
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 217 33% 12%;
+    --card-foreground: 210 40% 98%;
+    --popover: 217 33% 12%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 37 95% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 40.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 22%;
+    --input: 217.2 32.6% 22%;
+    --ring: 37 95% 55%;
+  }
 }
 
 * {
@@ -38,8 +107,8 @@
 body {
   font-family: var(--font-base);
   font-size: var(--font-size-base);
-  background: var(--color-bg);
-  color: var(--color-text-base);
+  background: rgb(var(--c-canvas));
+  color: rgb(var(--c-ink-soft));
   -webkit-font-smoothing: antialiased;
 }
 
@@ -58,24 +127,63 @@ a {
   color: inherit;
 }
 
-/* Slim scrollbar — apply via className="scrollbar-slim" */
-.scrollbar-slim {
-  /* Firefox */
+/* App scrollbar — apply via className="scrollbar-app"
+ *
+ * Quiet by default, brand-coloured only on the pane the pointer is over.
+ * The ticket view has three independent scroll regions (centre column, email
+ * thread, properties rail) which can all be visible at once; at full brand
+ * saturation they competed with the content and with each other.
+ *
+ * TWO MECHANISMS ARE DECLARED BELOW AND PRECEDENCE MATTERS.
+ * Chrome 121+, Firefox and Safari 18+ implement the standard properties
+ * (scrollbar-width / scrollbar-color); where those are supported, Chrome
+ * ignores the legacy ::-webkit-scrollbar pseudo-elements entirely. So on a
+ * current browser the STANDARD block is what you are looking at, and the
+ * webkit block is a fallback for older Chrome/Safari.
+ *
+ * Practical consequence: everywhere, the thumb is muted grey and turns orange
+ * on pane hover. The 4px-with-inset thumb described in the webkit block only
+ * applies on those older engines — modern Chrome uses its own "thin" width.
+ */
+.scrollbar-app {
   scrollbar-width: thin;
-  scrollbar-color: #2563eb #f1f5f9;
+  scrollbar-color: rgba(100, 116, 139, 0.3) transparent;
 }
-.scrollbar-slim::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+.scrollbar-app:hover,
+.scrollbar-app:focus-within {
+  scrollbar-color: rgba(250, 154, 33, 0.85) transparent;
 }
-.scrollbar-slim::-webkit-scrollbar-track {
-  background: #f1f5f9;
+.scrollbar-app::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-app::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-app::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.3);
+  background-clip: padding-box;
+  border: 2px solid transparent;
   border-radius: 99px;
 }
-.scrollbar-slim::-webkit-scrollbar-thumb {
-  background: #2563eb;
-  border-radius: 99px;
+/* hovering anywhere in the pane brings its own bar forward */
+.scrollbar-app:hover::-webkit-scrollbar-thumb {
+  background: rgba(250, 154, 33, 0.85);
+  background-clip: padding-box;
 }
-.scrollbar-slim::-webkit-scrollbar-thumb:hover {
-  background: #e8890f;
+/* ...and grabbing the bar itself goes full brand */
+.scrollbar-app::-webkit-scrollbar-thumb:hover,
+.scrollbar-app::-webkit-scrollbar-thumb:active {
+  background: #fa9a21;
+  background-clip: padding-box;
+}
+.scrollbar-app::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Native date/time picker icons — visible in dark mode */
+.dark input[type="date"]::-webkit-calendar-picker-indicator,
+.dark input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(1) opacity(0.65);
+  cursor: pointer;
 }

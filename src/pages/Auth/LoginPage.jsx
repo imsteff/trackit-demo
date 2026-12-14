@@ -1,11 +1,15 @@
 import { useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
-// Demo: there is no login. The app is always in a logged-in state, so this
-// route just sends visitors straight to the ticket queue.
 export default function LoginPage() {
-  const { user } = useAuth();
-  useEffect(() => {}, []);
-  return <Navigate to={user ? '/tickets' : '/tickets'} replace />;
+  const { login, user } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user) { navigate('/tickets', { replace: true }); return; }
+    login().then(() => navigate('/tickets', { replace: true }));
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return <div className="h-screen w-screen bg-canvas" />;
 }

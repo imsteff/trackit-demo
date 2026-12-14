@@ -1,73 +1,143 @@
+import { useEffect, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { parseChatBody, decodeHtmlEntities } from '../../../utils/htmlUtils';
-import ScrollArea from '../../../components/common/ScrollArea';
+import { Dialog, DialogContent, DialogTitle, DialogClose } from '../../../components/ui/dialog';
+import AuthImage from './AuthImage';
+import Tooltip from '../../../components/common/Tooltip';
 
 const HTML_TAG_RE = /<[a-zA-Z][^>]*>/;
 
+const THREAD_MAX_H = 'max-h-[min(55vh,620px)]';
+
 function formatBody(decoded) {
   if (!decoded) return '';
-  // If content already has HTML tags, render as-is
   if (HTML_TAG_RE.test(decoded)) return decoded;
-  // Plain text — convert newlines to <br> so line breaks show up
   return decoded.replace(/\r\n/g, '\n').replace(/\n/g, '<br>');
 }
 
-function ChatBubble({ msg, isOutgoing }) {
+function initials(name) {
+  return (name || '?').split(/[\s<]/).filter(Boolean)[0]?.slice(0, 2).toUpperCase() || '?';
+}
+
+function ChatMessage({ msg, isOutgoing, onView }) {
   const body = parseChatBody(msg.chat_body);
-  const decoded = decodeHtmlEntities(body);
-  const html = formatBody(decoded);
+  const html = formatBody(decodeHtmlEntities(body));
   const time = msg.created_at ? dayjs(msg.created_at).format('MMM D, YYYY hh:mm A') : '';
+  const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
 
   return (
-    <div className={`flex flex-col gap-[2px] ${isOutgoing ? 'items-end' : 'items-start'}`}>
-      <div className="text-[10px] text-[#94a3b8] font-medium">{msg.created_by || 'System'}</div>
-      <div
-        className={`px-[13px] py-[8px] text-[12px] leading-[1.5] max-w-[78%] ${
-          isOutgoing
-            ? 'bg-blue-600 text-white rounded-[14px_14px_3px_14px]'
-            : 'bg-[#f8fafc] text-[#0f172a] border border-[#e8ecf1] rounded-[14px_14px_14px_3px]'
-        }`}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
-      <div className="text-[10px] text-[#94a3b8]">{time}</div>
+    <div className={`flex gap-[10px] ${isOutgoing ? 'flex-row-reverse' : ''}`}>
+      <div className={`w-[30px] h-[30px] rounded-full shrink-0 flex items-center justify-center text-[10px] font-bold ${isOutgoing ? 'bg-brand text-white' : 'bg-brand-tint text-brand border border-brand-line'}`}>
+        {initials(msg.created_by)}
+      </div>
+      <div className={`flex flex-col min-w-0 max-w-[78%] ${isOutgoing ? 'items-end' : 'items-start'}`}>
+        <span className="text-[12px] font-semibold text-ink truncate max-w-[170px] leading-tight mb-[4px] px-[2px]">{msg.created_by || 'System'}</span>
+        <div
+          className={`text-[12px] leading-[1.6] rounded-[10px] px-[12px] py-[9px] overflow-x-auto border ${isOutgoing ? 'bg-brand text-white border-brand rounded-tr-[3px]' : 'bg-canvas text-ink-soft border-line rounded-tl-[3px]'}`}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+        {attachments.length > 0 && (
+          <div className={`flex flex-wrap gap-[6px] mt-[6px] ${isOutgoing ? 'justify-end' : ''}`}>
+            {attachments.map((a) => (
+              <Tooltip key={a.GID} label={a.filename || 'View image'} className="max-w-full">
+                <button
+                  type="button"
+                  onClick={() => onView(a.GID)}
+                  className="inline-flex items-center gap-[6px] max-w-full bg-surface border border-line rounded-[7px]
+                             pl-[8px] pr-[10px] py-[5px] text-[11px] text-ink-soft
+                             hover:border-brand hover:text-brand transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  <i className="ti ti-paperclip text-[12px] text-subtle shrink-0" />
+                  <span className="truncate max-w-[180px]">{a.filename || 'image'}</span>
+                </button>
+              </Tooltip>
+            ))}
+          </div>
+        )}
+        <span className="text-[10px] text-faint whitespace-nowrap leading-tight mt-[4px] px-[2px]">{time}</span>
+      </div>
     </div>
   );
 }
 
-export default function ChatThread({ chats, currentUser }) {
-  const header = (
-    <div className="px-[14px] py-[9px] text-[10px] font-bold uppercase tracking-[0.7px] text-[#475569] bg-[#f8fafc] border-b border-[#e8ecf1] rounded-t-[10px] flex items-center gap-[6px]">
-      <i className="ti ti-message text-[13px]" />
-      Chat Thread
-    </div>
-  );
+export default function ChatThread({ chats, currentUser, onRefresh, refreshing = false }) {
+  const scrollerRef = useRef(null);
+  const count = chats?.length || 0;
 
-  if (!chats || chats.length === 0) {
-    return (
-      <div className="bg-white border border-[#e8ecf1] rounded-[10px] flex flex-col h-full">
-        {header}
-        <div className="flex-1 flex items-center justify-center text-[12px] text-[#94a3b8] gap-[6px]">
+  const [viewGID, setViewGID] = useState(null);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [count]);
+
+  return (
+    <div className="bg-surface border border-line rounded-[10px] overflow-hidden">
+      <div className="px-[14px] py-[10px] text-[11px] font-bold uppercase tracking-[0.6px] text-subtle border-b border-line flex items-center gap-[6px]">
+        <i className="ti ti-mail text-[13px]" />
+        Email Thread
+        {count > 0 && <span className="text-faint">{count}</span>}
+        {onRefresh && (
+          <Tooltip label="Check the mailbox for new replies now" className="ml-auto">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-[5px] text-[10px] font-semibold
+                       text-subtle hover:text-brand transition-colors disabled:opacity-50"
+          >
+            <i className={`ti ti-refresh text-[12px] ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Checking…' : 'Refresh'}
+          </button>
+          </Tooltip>
+        )}
+      </div>
+      {count === 0 ? (
+        <div className="px-4 py-8 text-[12px] text-faint flex items-center justify-center gap-[6px]">
           <i className="ti ti-message text-[14px]" />
           No messages yet for this ticket.
         </div>
-      </div>
-    );
-  }
+      ) : (
+        <div
+          ref={scrollerRef}
 
-  const currentUserName = currentUser?.name || '';
+          className={`p-[14px] flex flex-col gap-[16px] overflow-y-auto overscroll-contain
+                      scrollbar-app ${THREAD_MAX_H}`}
+        >
+          {chats.map(msg => (
+            <ChatMessage
+              key={msg.chat_id}
+              msg={msg}
 
-  return (
-    <div className="bg-white border border-[#e8ecf1] rounded-[10px] flex flex-col h-full overflow-hidden">
-      {header}
-      <ScrollArea className="p-[14px] flex flex-col gap-[10px] flex-1">
-        {chats.map(msg => (
-          <ChatBubble
-            key={msg.chat_id}
-            msg={msg}
-            isOutgoing={!!currentUserName && msg.created_by === currentUserName}
-          />
-        ))}
-      </ScrollArea>
+              isOutgoing={Number(msg.message_id) === 0}
+              onView={setViewGID}
+            />
+          ))}
+        </div>
+      )}
+
+      <Dialog open={viewGID != null} onOpenChange={(open) => { if (!open) setViewGID(null); }}>
+        <DialogContent
+          hideClose
+          overlayClassName="bg-black/70"
+          className="max-w-[92vw] max-h-[90vh] p-0 bg-transparent shadow-none border-none"
+        >
+          <DialogTitle className="sr-only">Image preview</DialogTitle>
+          <DialogClose
+            aria-label="Close"
+            className="fixed top-4 right-4 w-[34px] h-[34px] rounded-full bg-white/10 text-white hover:bg-white/20 flex items-center justify-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            <i className="ti ti-x text-[18px]" />
+          </DialogClose>
+          {viewGID != null && (
+            <AuthImage
+              path={`/email/gallery/image/${viewGID}`}
+              alt=""
+              className="max-w-[92vw] max-h-[90vh] object-contain rounded-[8px]"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

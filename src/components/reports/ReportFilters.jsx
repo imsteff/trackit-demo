@@ -1,8 +1,13 @@
 import { useState, useEffect } from 'react';
+import dayjs from 'dayjs';
 import ticketService from '../../services/ticketService';
+import FilterSelect from '../common/FilterSelect';
+import MultiFilterSelect from '../common/MultiFilterSelect';
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
+} from '@/components/ui/dropdown-menu';
 
 const STATUS_OPTIONS = [
-  { value: '', label: 'All Closed' },
   { value: '6', label: 'Resolved' },
   { value: '3', label: 'In Progress' },
   { value: '4', label: 'On Hold' },
@@ -23,10 +28,17 @@ const RESOLUTION_OPTIONS = [
   { value: '1', label: 'On-Site' },
 ];
 
-const selectCls =
-  'bg-[#f8fafc] border border-[#e2e8f0] rounded-[7px] py-[7px] px-[10px] text-[#1e293b] text-[13px] outline-none focus:border-brand focus:bg-white';
+const PRESETS = [
+  { key: 'today', label: 'Today', range: () => [dayjs(), dayjs()] },
+  { key: '7d', label: '7 Days', range: () => [dayjs().subtract(6, 'day'), dayjs()] },
+  { key: '30d', label: '30 Days', range: () => [dayjs().subtract(29, 'day'), dayjs()] },
+  { key: 'month', label: 'This Month', range: () => [dayjs().startOf('month'), dayjs()] },
+];
 
-export default function ReportFilters({ filters, onChange, onExport, exporting }) {
+const selectCls =
+  'bg-canvas border border-line rounded-[7px] py-[7px] px-[10px] text-ink-soft text-[13px] outline-none focus:border-brand focus:bg-surface';
+
+export default function ReportFilters({ filters, onChange, onApplyRange, onReset, onExport, exporting, isIT = true }) {
   const [categories, setCategories] = useState([]);
   const [technicians, setTechnicians] = useState([]);
 
@@ -35,63 +47,113 @@ export default function ReportFilters({ filters, onChange, onExport, exporting }
     ticketService.getUsers().then(setTechnicians).catch(console.error);
   }, []);
 
+  const categoryOptions = [
+    { value: '', label: 'All Categories' },
+    ...categories.map((c) => ({ value: c.cat_id, label: c.cat_name })),
+  ];
+  const technicianOptions = [
+    { value: '', label: 'All Technicians' },
+    ...technicians.map((t) => ({ value: t.value, label: t.label })),
+  ];
+
+  const applyPreset = (preset) => {
+    const [start, end] = preset.range();
+    onApplyRange({
+      date_type: filters.date_type || '1',
+      startdate: start.format('YYYY-MM-DD'),
+      enddate: end.format('YYYY-MM-DD'),
+    });
+  };
+
   return (
-    <div className="bg-white border border-[#e8ecf1] rounded-[10px] px-4 py-3 mb-[14px] flex items-center gap-[10px] flex-wrap">
-      <div className="relative flex-1 min-w-[180px]">
-        <i className="ti ti-search absolute left-[10px] top-1/2 -translate-y-1/2 text-[#94a3b8] text-[15px]" />
-        <input
-          value={filters.search}
-          onChange={(e) => onChange('search', e.target.value)}
-          placeholder="Search ticket ID or outlet..."
-          className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-[7px] py-[7px] pl-8 pr-[10px] text-[#1e293b] text-[13px] outline-none focus:border-brand focus:bg-white placeholder:text-[#94a3b8]"
-        />
+    <div className="bg-surface border border-line rounded-[10px] p-4 mb-[14px] flex flex-col gap-[12px]">
+      <div className="flex flex-wrap gap-[10px]">
+        <div className="relative flex-[2] min-w-[220px]">
+          <i className="ti ti-search absolute left-[10px] top-1/2 -translate-y-1/2 text-faint text-[15px]" />
+          <input
+            value={filters.search}
+            onChange={(e) => onChange('search', e.target.value)}
+            placeholder="Search ticket ID or outlet..."
+            autoComplete="off"
+            className="w-full bg-canvas border border-line rounded-[7px] py-[7px] pl-8 pr-[32px] text-ink-soft text-[13px] outline-none focus:border-brand focus:bg-surface placeholder:text-faint"
+          />
+          {filters.search && (
+            <button
+              type="button"
+              onClick={() => onChange('search', '')}
+              aria-label="Clear search"
+              className="absolute right-[8px] top-1/2 -translate-y-1/2 w-[20px] h-[20px] rounded-[5px] flex items-center justify-center text-faint hover:text-ink hover:bg-line-soft transition-colors"
+            >
+              <i className="ti ti-x text-[12px]" />
+            </button>
+          )}
+        </div>
+
+        <MultiFilterSelect className="flex-1 min-w-[140px]" value={filters.ticket_status} onChange={(v) => onChange('ticket_status', v)} options={STATUS_OPTIONS} placeholder="All Closed" searchable={false} />
+        {isIT && (
+          <FilterSelect className="flex-1 min-w-[140px]" value={filters.ticket_category} onChange={(v) => onChange('ticket_category', v)} options={categoryOptions} />
+        )}
+        {isIT && (
+          <FilterSelect className="flex-1 min-w-[140px]" value={filters.ticket_resolution} onChange={(v) => onChange('ticket_resolution', v)} options={RESOLUTION_OPTIONS} />
+        )}
+        <FilterSelect className="flex-1 min-w-[140px]" value={filters.technician} onChange={(v) => onChange('technician', v)} options={technicianOptions} />
       </div>
 
-      <select className={selectCls} value={filters.ticket_status} onChange={(e) => onChange('ticket_status', e.target.value)}>
-        {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      <div className="flex flex-wrap items-center gap-x-[14px] gap-y-[10px]">
+        <div className="flex items-center gap-[8px]">
+          <span className="text-[10px] font-bold uppercase tracking-[0.5px] text-faint">Date</span>
+          <FilterSelect className="w-[150px]" value={filters.date_type} onChange={(v) => onChange('date_type', v)} options={DATE_TYPE_OPTIONS} />
+          <input type="date" className={selectCls} value={filters.startdate} disabled={!filters.date_type} onChange={(e) => onChange('startdate', e.target.value)} />
+          <span className="text-faint text-[13px]">–</span>
+          <input type="date" className={selectCls} value={filters.enddate} disabled={!filters.date_type} onChange={(e) => onChange('enddate', e.target.value)} />
+        </div>
 
-      <select className={selectCls} value={filters.ticket_category} onChange={(e) => onChange('ticket_category', e.target.value)}>
-        <option value="">All Categories</option>
-        {categories.map((c) => <option key={c.cat_id} value={c.cat_id}>{c.cat_name}</option>)}
-      </select>
+        <div className="h-[22px] w-px bg-line hidden md:block" />
 
-      <select className={selectCls} value={filters.ticket_resolution} onChange={(e) => onChange('ticket_resolution', e.target.value)}>
-        {RESOLUTION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+        <div className="flex items-center gap-[6px]">
+          <span className="text-[10px] font-bold uppercase tracking-[0.5px] text-faint">Quick</span>
+          {PRESETS.map((p) => (
+            <button
+              key={p.key}
+              onClick={() => applyPreset(p)}
+              className="px-[10px] py-[5px] rounded-[7px] text-[12px] font-medium bg-canvas border border-line text-ink-soft hover:border-brand hover:text-brand transition-colors"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
 
-      <select className={selectCls} value={filters.technician} onChange={(e) => onChange('technician', e.target.value)}>
-        <option value="">All Technicians</option>
-        {technicians.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-      </select>
+        <div className="ml-auto flex items-center gap-[10px]">
+          <button
+            onClick={onReset}
+            className="px-[10px] py-[5px] rounded-[7px] text-[12px] font-medium text-subtle hover:text-danger-ink transition-colors flex items-center gap-[5px]"
+          >
+            <i className="ti ti-refresh-dot text-[13px]" />
+            Reset
+          </button>
 
-      <select className={selectCls} value={filters.date_type} onChange={(e) => onChange('date_type', e.target.value)}>
-        {DATE_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-
-      <input
-        type="date"
-        className={selectCls}
-        value={filters.startdate}
-        disabled={!filters.date_type}
-        onChange={(e) => onChange('startdate', e.target.value)}
-      />
-      <input
-        type="date"
-        className={selectCls}
-        value={filters.enddate}
-        disabled={!filters.date_type}
-        onChange={(e) => onChange('enddate', e.target.value)}
-      />
-
-      <button
-        onClick={onExport}
-        disabled={exporting}
-        className="bg-brand text-white rounded-[7px] px-4 py-[7px] text-[13px] font-medium flex items-center gap-[6px] hover:opacity-90 disabled:opacity-60 whitespace-nowrap"
-      >
-        <i className={`ti ${exporting ? 'ti-loader animate-spin' : 'ti-download'} text-[14px]`} />
-        Export
-      </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={exporting}
+              className="bg-brand text-white rounded-[7px] px-4 py-[7px] text-[13px] font-medium flex items-center gap-[6px] hover:bg-brand-hover disabled:opacity-60 whitespace-nowrap outline-none"
+            >
+              <i className={`ti ${exporting ? 'ti-loader animate-spin' : 'ti-download'} text-[14px]`} />
+              Export
+              <i className="ti ti-chevron-down text-[11px]" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => onExport('csv')}>
+                <i className="ti ti-file-type-csv text-[13px] text-subtle" />
+                Export CSV
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onExport('excel')}>
+                <i className="ti ti-file-type-xls text-[13px] text-subtle" />
+                Export Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
     </div>
   );
 }

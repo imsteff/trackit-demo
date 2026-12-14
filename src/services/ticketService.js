@@ -1,159 +1,141 @@
-// Demo ticket service. No backend — reads/mutates local mock data so the UI
-// renders and every action works visually within a session.
-import {
-  ITPD_TICKETS, IT_TICKETS, MERGED_TICKETS, REPORTS_TICKETS,
-  TICKET_BY_NO, CATEGORIES, USERS, COUNTS, NOTES, delay,
-} from '../mockData/tickets';
-import { getDemoUser } from '../mockData/demoAuth';
-import { getPlainSubject } from '../utils/htmlUtils';
+import api from './api';
 
-const paginate = (rows, page = 1, limit = 10) => {
-  const p = Number(page) || 1;
-  const l = Number(limit) || 10;
-  const start = (p - 1) * l;
-  return { tickets: rows.slice(start, start + l), total: rows.length };
+const getTickets = async (params = {}) => {
+  const res = await api.get('/tickets', { params });
+  return res.data.data;
 };
 
-const subjectText = (t) => getPlainSubject(t.helpdesk?.subject || t.subject || '');
-
-const matchesSearch = (t, q) => {
-  if (!q) return true;
-  const s = q.toLowerCase();
-  return (
-    (t.ticket_no || '').toLowerCase().includes(s) ||
-    subjectText(t).toLowerCase().includes(s) ||
-    (t.assigned_to || '').toLowerCase().includes(s) ||
-    (t.outlet_name || '').toLowerCase().includes(s)
-  );
+const getCounts = async () => {
+  const res = await api.get('/tickets/counts');
+  return res.data.data;
 };
 
-const activeForDept = () => {
-  const isIT = getDemoUser().itpd_status === 0;
-  return isIT ? IT_TICKETS : ITPD_TICKETS;
+const getMerged = async (params = {}) => {
+  const res = await api.get('/tickets/merged', { params });
+  return res.data.data;
 };
 
-const nameForValue = (value) => {
-  if (!value) return null;
-  const u = USERS.find((x) => x.value === value);
-  if (u) return u.label;
-  const deptLabels = {
-    'it-department': 'IT Team',
-    'it-projects-development': 'IT Projects Dev',
-    'operations---fraud-amp-risk': 'Fraud & Risk',
-  };
-  return deptLabels[value] || value;
+const searchGlobal = async (q) => {
+  const res = await api.get('/tickets/search', { params: { q } });
+  return res.data.data;
 };
 
-let noteSeq = 1000;
-
-const ticketService = {
-  async getTickets(params = {}) {
-    let rows = activeForDept().filter((t) => matchesSearch(t, params.search));
-    if (params.status === 'p1') {
-      rows = rows.filter((t) => (t.helpdesk?.priority || '').includes('P1'));
-    } else if (params.status) {
-      rows = rows.filter((t) => String(t.ticket_status) === String(params.status));
-    }
-    return delay(paginate(rows, params.page, params.limit));
-  },
-
-  async getCounts() {
-    return delay({ ...COUNTS });
-  },
-
-  async getMerged(params = {}) {
-    const rows = MERGED_TICKETS.filter((t) => matchesSearch(t, params.search));
-    return delay(paginate(rows, params.page, params.limit));
-  },
-
-  async getTicket(ticketId) {
-    const t = TICKET_BY_NO[ticketId];
-    return delay(t ? { ...t, chats: t.chats || [] } : null);
-  },
-
-  async updateStatus(ticketId, status) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) t.ticket_status = Number(status);
-    return delay({ success: true });
-  },
-
-  async assignTicket(ticketId, value) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) t.assigned_to = nameForValue(value);
-    return delay({ success: true });
-  },
-
-  async updatePriority(ticketId, priority) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) { t.helpdesk = t.helpdesk || {}; t.helpdesk.priority = `[${priority}]`; }
-    return delay({ success: true });
-  },
-
-  async getUsers() {
-    return delay(USERS.map((u) => ({ ...u })));
-  },
-
-  async mergeTicket(ticketId, parentId) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) { t.merged_to = parentId; t.ticket_status = 7; }
-    return delay({ success: true });
-  },
-
-  async updateRemarks(ticketId, remarks) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) t.remarks = remarks;
-    return delay({ success: true });
-  },
-
-  async addJiraLink(ticketId, jiraUrl) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) {
-      const existing = (t.jira_ticket || '').trim();
-      t.jira_ticket = existing ? `${existing}, ${jiraUrl}` : jiraUrl;
-      t.jira_by = getDemoUser().name;
-      t.jira_at = new Date().toISOString();
-    }
-    return delay({ success: true });
-  },
-
-  async removeJiraLink(ticketId, link) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) {
-      t.jira_ticket = (t.jira_ticket || '')
-        .split(',').map((l) => l.trim()).filter((l) => l && l !== link).join(', ');
-    }
-    return delay({ success: true });
-  },
-
-  async getNotes(ticketId) {
-    return delay((NOTES[ticketId] || []).map((n) => ({ ...n })));
-  },
-
-  async addNote(ticketId, body) {
-    const note = { note_id: noteSeq++, note_body: body, created_by: getDemoUser().name, created_at: new Date().toISOString() };
-    NOTES[ticketId] = [...(NOTES[ticketId] || []), note];
-    return delay(note);
-  },
-
-  async updateNote(ticketId, noteId, body) {
-    NOTES[ticketId] = (NOTES[ticketId] || []).map((n) =>
-      n.note_id === noteId ? { ...n, note_body: body } : n
-    );
-    return delay({ success: true });
-  },
-
-  async getCategories() {
-    return delay(CATEGORIES.map((c) => ({ ...c })));
-  },
-
-  async updateCategory(ticketId, catId) {
-    const t = TICKET_BY_NO[ticketId];
-    if (t) t.cat_id = catId;
-    return delay({ success: true });
-  },
+const getTicket = async (ticketId) => {
+  const res = await api.get(`/tickets/${ticketId}`);
+  return res.data.data;
 };
 
-// Kept for parity with the report export (full unpaginated set).
-export const ALL_REPORTS = REPORTS_TICKETS;
+const updateStatus = async (ticketId, status, remarks) => {
+  const res = await api.put(`/tickets/${ticketId}/status`, { status, remarks });
+  return res.data.data;
+};
 
-export default ticketService;
+const resolveTicket = async (ticketId, payload) => {
+  const res = await api.put(`/tickets/${ticketId}/resolve`, payload);
+  return res.data.data;
+};
+
+const getDevices = async () => {
+  const res = await api.get('/devices');
+  return res.data.data;
+};
+
+const getDeviceReplacements = async (params = {}) => {
+  const res = await api.get('/devices/replacements', { params });
+  return res.data.data;
+};
+
+const updateReplacementDevice = async (id, deviceId) => {
+  const res = await api.put(`/devices/replacements/${id}`, { deviceId });
+  return res.data.data;
+};
+
+const assignTicket = async (ticketId, assignee) => {
+  const res = await api.put(`/tickets/${ticketId}/assign`, { assignee });
+  return res.data.data;
+};
+
+const updatePriority = async (ticketId, priority) => {
+  const res = await api.put(`/tickets/${ticketId}/priority`, { priority });
+  return res.data.data;
+};
+
+const updateType = async (ticketId, type) => {
+  const res = await api.put(`/tickets/${ticketId}/type`, { type });
+  return res.data.data;
+};
+
+const getUsers = async (dept) => {
+  const res = await api.get('/tickets/users', { params: { dept } });
+  return res.data.data;
+};
+
+const mergeTicket = async (ticketId, parentId) => {
+  const res = await api.put(`/tickets/${ticketId}/merge`, { parentId });
+  return res.data.data;
+};
+
+const unmergeTicket = async (ticketId) => {
+  const res = await api.put(`/tickets/${ticketId}/unmerge`);
+  return res.data.data;
+};
+
+const updateRemarks = async (ticketId, remarks) => {
+  const res = await api.put(`/tickets/${ticketId}/remarks`, { remarks });
+  return res.data.data;
+};
+
+const addJiraLink = async (ticketId, jiraUrl) => {
+  const res = await api.put(`/tickets/${ticketId}/jira`, { jiraUrl });
+  return res.data.data;
+};
+
+const removeJiraLink = async (ticketId, link) => {
+  const res = await api.delete(`/tickets/${ticketId}/jira`, { data: { link } });
+  return res.data.data;
+};
+
+const getJiraStatus = async (ticketId) => {
+  const res = await api.get(`/tickets/${ticketId}/jira-status`);
+  return res.data.data;
+};
+
+const getActivity = async (ticketId, config) => {
+  const res = await api.get(`/tickets/${ticketId}/activity`, config);
+  return res.data.data;
+};
+
+const getNotes = async (ticketId) => {
+  const res = await api.get(`/tickets/${ticketId}/notes`);
+  return res.data.data;
+};
+
+const addNote = async (ticketId, body) => {
+  const res = await api.post(`/tickets/${ticketId}/notes`, { body });
+  return res.data.data;
+};
+
+const updateNote = async (ticketId, noteId, body) => {
+  const res = await api.put(`/tickets/${ticketId}/notes/${noteId}`, { body });
+  return res.data.data;
+};
+
+let _catCache = null;
+const getCategories = async () => {
+  if (_catCache) return _catCache;
+  const res = await api.get('/tickets/categories');
+  _catCache = res.data.data;
+  return _catCache;
+};
+
+const updateCategory = async (ticketId, catId) => {
+  const res = await api.put(`/tickets/${ticketId}/category`, { catId });
+  return res.data.data;
+};
+
+const updateTicket = async (ticketId, payload) => {
+  const res = await api.put(`/tickets/${ticketId}`, payload);
+  return res.data.data;
+};
+
+export default { getActivity, getTickets, getCounts, getMerged, searchGlobal, getTicket, updateStatus, resolveTicket, getDevices, getDeviceReplacements, updateReplacementDevice, assignTicket, updatePriority, updateType, getUsers, mergeTicket, unmergeTicket, updateRemarks, addJiraLink, removeJiraLink, getJiraStatus, getNotes, addNote, updateNote, getCategories, updateCategory, updateTicket };

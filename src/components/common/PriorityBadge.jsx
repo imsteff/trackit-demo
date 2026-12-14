@@ -1,7 +1,7 @@
 const PRIORITY_MAP = {
-  P1: 'bg-[#fef2f2] text-[#dc2626]',
-  P2: 'bg-[#fffbeb] text-[#d97706]',
-  P3: 'bg-[#f8fafc] text-[#94a3b8] border border-[#e2e8f0]',
+  P1: 'bg-[#fef2f2] text-[#dc2626] dark:bg-[#361717] dark:text-[#f87171]',
+  P2: 'bg-[#fffbeb] text-[#d97706] dark:bg-[#352a10] dark:text-[#fbbf24]',
+  P3: 'bg-[#f8fafc] text-[#94a3b8] border border-[#e2e8f0] dark:bg-[#1e242e] dark:text-[#9aa4b2] dark:border-line',
 };
 
 export default function PriorityBadge({ priority }) {
